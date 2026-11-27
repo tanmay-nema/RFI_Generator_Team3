@@ -1,0 +1,24 @@
+{
+  "case_id": "SP-02-002",
+  "case_number": "SP-02-002",
+  "medication_number": "MRN-3391",
+  "diagnosis": "Right Inguinal Hernia (Indirect)",
+  "procedure": "Right Inguinal Hernia Repair - Open",
+  "hospital_name": "SHREE RAM HOSPITAL",
+  "selected_package_code": "SG050",
+  "overall_status": "RFI_REQUIRED",
+  "missing_documents": [
+    {
+      "requirement_id": "REQ-001",
+      "document_name": "Patient photograph",
+      "reason": "no matching document in the case",
+      "source_reference": "NHA Claims Adjudication Manual 2.0, section 4.5.1"
+    }
+  ],
+  "recommended_not_mandatory": [],
+  "rfi": {
+    "status": "DRAFT",
+    "subject": "Additional Documentation Required",
+    "requires_human_approval": true
+  }
+}

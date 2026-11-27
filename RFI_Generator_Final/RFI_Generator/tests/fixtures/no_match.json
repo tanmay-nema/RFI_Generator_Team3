@@ -1,0 +1,17 @@
+{
+  "case_id": "FX-003",
+  "case_number": "C003",
+  "medication_number": "MRN-9001",
+  "diagnosis": "Test Diagnosis",
+  "procedure": "Test Procedure",
+  "hospital_name": "ABC Hospital",
+  "package_match": {"status": "NO_MATCH", "selected_package_code": null},
+  "completeness": {
+    "status": "INCOMPLETE",
+    "requirements": [
+      {"requirement_id": "REQ-001", "document_name": "Patient Photograph", "status": "MISSING",
+       "reason": "Should be ignored for NO_MATCH."}
+    ],
+    "recommended_not_mandatory": ["ECG Report"]
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "case_id": "SP-02-004",
+  "case_number": "SP-02-004",
+  "medication_number": "MRN-9104",
+  "diagnosis": "Symptomatic Cholelithiasis (Gallstones)",
+  "procedure": "Laparoscopic Cholecystectomy Without CBD Exploration",
+  "hospital_name": "SAI MULTISPECIALITY HOSPITAL",
+  "selected_package_code": "SG039",
+  "overall_status": "RFI_REQUIRED",
+  "missing_documents": [
+    {
+      "requirement_id": "REQ-001",
+      "document_name": "Patient photograph",
+      "reason": "no matching document in the case",
+      "source_reference": "NHA Claims Adjudication Manual 2.0, section 4.5.1"
+    }
+  ],
+  "recommended_not_mandatory": [
+    "Signed surgical consent",
+    "Histopathology report"
+  ],
+  "rfi": {
+    "status": "DRAFT",
+    "subject": "Additional Documentation Required",
+    "requires_human_approval": true
+  }
+}

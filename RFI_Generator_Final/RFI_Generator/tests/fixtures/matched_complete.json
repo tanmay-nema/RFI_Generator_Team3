@@ -1,0 +1,16 @@
+{
+  "case_id": "FX-001",
+  "case_number": "C001",
+  "medication_number": "MRN-0001",
+  "diagnosis": "Test Diagnosis A",
+  "procedure": "Test Procedure A",
+  "hospital_name": "Fixture Hospital A",
+  "package_match": {"status": "MATCHED", "selected_package_code": "SE020"},
+  "completeness": {
+    "status": "COMPLETE",
+    "requirements": [
+      {"requirement_id": "REQ-001", "document_name": "Patient Photograph", "status": "PRESENT"}
+    ],
+    "recommended_not_mandatory": ["ECG Report"]
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "case_id": "SP-02-001",
+  "case_number": "SP-02-001",
+  "medication_number": "MRN-7842",
+  "diagnosis": "RIGHT EYE Mature Senile Cataract",
+  "procedure": "RIGHT EYE Phacoemulsification with Foldable Hydrophobic Acrylic IOL",
+  "hospital_name": "ASG EYE HOSPITALS",
+  "selected_package_code": "SE020",
+  "overall_status": "RFI_REQUIRED",
+  "missing_documents": [
+    {
+      "requirement_id": "REQ-001",
+      "document_name": "Patient photograph",
+      "reason": "no matching document in the case",
+      "source_reference": "NHA Claims Adjudication Manual 2.0, section 4.5.1"
+    },
+    {
+      "requirement_id": "REQ-004",
+      "document_name": "IOL lens barcode / sticker",
+      "reason": "no matching document in the case",
+      "source_reference": "NHA HBP 2.2 User Guidelines, section 3.14"
+    },
+    {
+      "requirement_id": "REQ-005",
+      "document_name": "Photos before, during and after treatment",
+      "reason": "no matching document in the case",
+      "source_reference": "Advisory for Empanelled Hospitals regarding claim processing (appears to be Haryana)"
+    },
+    {
+      "requirement_id": "REQ-007",
+      "document_name": "Renal function test with serum creatinine (not older than 30 days)",
+      "reason": "no matching document in the case",
+      "source_reference": "Advisory for Empanelled Hospitals regarding claim processing (appears to be Haryana)"
+    }
+  ],
+  "recommended_not_mandatory": [
+    "ECG report"
+  ],
+  "rfi": {
+    "status": "DRAFT",
+    "subject": "Additional Documentation Required",
+    "requires_human_approval": true
+  }
+}

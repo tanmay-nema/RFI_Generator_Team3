@@ -1,0 +1,28 @@
+{
+  "case_id": "SP-02-005",
+  "case_number": "SP-02-005",
+  "medication_number": "MRN-1678",
+  "diagnosis": "Right Intertrochanteric Fracture of Femur",
+  "procedure": "ORIF Intertrochanteric Fracture with Dynamic Hip Screw",
+  "hospital_name": "APOLLO ORTHO CENTRE",
+  "selected_package_code": "SB019",
+  "overall_status": "RFI_REQUIRED",
+  "missing_documents": [
+    {
+      "requirement_id": "REQ-001",
+      "document_name": "Patient photograph",
+      "reason": "no matching document in the case",
+      "source_reference": "NHA Claims Adjudication Manual 2.0, section 4.5.1"
+    }
+  ],
+  "recommended_not_mandatory": [
+    "Operative notes",
+    "X-ray report (before and after surgery)",
+    "Implant sticker / invoice"
+  ],
+  "rfi": {
+    "status": "DRAFT",
+    "subject": "Additional Documentation Required",
+    "requires_human_approval": true
+  }
+}

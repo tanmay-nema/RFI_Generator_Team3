@@ -1,0 +1,20 @@
+{
+  "case_id": "FX-002",
+  "case_number": "C002",
+  "medication_number": "MRN-0002",
+  "diagnosis": "Test Diagnosis B",
+  "procedure": "Test Procedure B",
+  "hospital_name": "Fixture Hospital B",
+  "package_match": {"status": "MATCHED", "selected_package_code": "SE020"},
+  "completeness": {
+    "status": "INCOMPLETE",
+    "requirements": [
+      {"requirement_id": "REQ-001", "document_name": "Patient Photograph", "status": "MISSING",
+       "reason": "Required for patient identification.", "source_reference": "Package checklist"},
+      {"requirement_id": "REQ-002", "document_name": "Discharge Summary", "status": "PRESENT"},
+      {"requirement_id": "REQ-003", "document_name": "Investigation Report", "status": "MISSING",
+       "reason": "Required supporting investigation document."}
+    ],
+    "recommended_not_mandatory": ["ECG Report", "Signed Surgical Consent"]
+  }
+}
