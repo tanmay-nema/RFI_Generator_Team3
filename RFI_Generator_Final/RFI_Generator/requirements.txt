@@ -1,2 +1,4 @@
 pytest>=7.0
 tzdata>=2023.3
+supabase>=2.0,<3.0
+python-dotenv>=1.0
