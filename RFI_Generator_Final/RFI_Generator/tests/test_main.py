@@ -195,3 +195,244 @@ def test_many_files_with_one_patient_each(tmp_path):
     assert visible(tmp_path / "j") == [f"P{i}.json" for i in range(1, 6)]
     assert visible(tmp_path / "h") == ["P1.html", "P2.html", "P3.html"]
     assert len(list(input_dir.glob("*.json"))) == 5  # inputs untouched
+
+
+# ===========================================================================
+# Stage 2 — Supabase CLI mode tests
+# All use mocked process_supabase_cases; no Supabase connection is made.
+# ===========================================================================
+
+import copy
+import json as _json
+from unittest.mock import MagicMock, call, patch
+
+from main import main
+from services.database_pipeline import DatabaseProcessingSummary
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+def _clean_summary(**kwargs) -> DatabaseProcessingSummary:
+    """Return a DatabaseProcessingSummary pre-filled with sensible defaults."""
+    defaults = dict(
+        cases_found=5, successful_cases=5, persisted_cases=0,
+        failed_cases=0, skipped_cases=0, rfi_html_count=5,
+        failures=[], skipped=[],
+    )
+    defaults.update(kwargs)
+    return DatabaseProcessingSummary(**defaults)
+
+
+def _patch_pipeline(summary: DatabaseProcessingSummary):
+    """Patch process_supabase_cases to return *summary* and silence the printer.
+
+    main() imports these names lazily (inside the function body) with:
+        from services.database_pipeline import process_supabase_cases, print_database_summary
+    so we must patch the functions at their source module, not on 'main'.
+    """
+    mock_process = MagicMock(return_value=summary)
+    mock_print = MagicMock()
+    return (
+        patch("services.database_pipeline.process_supabase_cases", mock_process),
+        patch("services.database_pipeline.print_database_summary", mock_print),
+        mock_process,
+        mock_print,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Default behaviour: dry-run when no flag given
+# ---------------------------------------------------------------------------
+
+def test_cli_default_is_dry_run():
+    """python main.py  →  dry_run=True (no --write, no --dry-run)."""
+    summary = _clean_summary()
+    p_proc, p_print, mock_proc, mock_print = _patch_pipeline(summary)
+    with p_proc, p_print:
+        rc = main([])                     # no flags at all
+    mock_proc.assert_called_once()
+    _, kwargs = mock_proc.call_args
+    assert kwargs["dry_run"] is True, "Default invocation must use dry_run=True"
+
+
+def test_cli_explicit_dry_run_flag():
+    """python main.py --dry-run  →  dry_run=True."""
+    summary = _clean_summary()
+    p_proc, p_print, mock_proc, _ = _patch_pipeline(summary)
+    with p_proc, p_print:
+        main(["--dry-run"])
+    _, kwargs = mock_proc.call_args
+    assert kwargs["dry_run"] is True
+
+
+def test_cli_write_flag_enables_persistence():
+    """python main.py --write  →  dry_run=False."""
+    summary = _clean_summary(persisted_cases=5)
+    p_proc, p_print, mock_proc, _ = _patch_pipeline(summary)
+    with p_proc, p_print:
+        main(["--write"])
+    _, kwargs = mock_proc.call_args
+    assert kwargs["dry_run"] is False, "--write must set dry_run=False"
+
+
+def test_cli_dry_run_and_write_are_mutually_exclusive():
+    """python main.py --dry-run --write  →  argparse error (exit 2)."""
+    import pytest as _pytest
+    with _pytest.raises(SystemExit) as exc_info:
+        main(["--dry-run", "--write"])
+    assert exc_info.value.code == 2
+
+
+# ---------------------------------------------------------------------------
+# Case-id and limit forwarding
+# ---------------------------------------------------------------------------
+
+def test_cli_case_id_forwarded():
+    """--case-id values are collected into a list and forwarded."""
+    summary = _clean_summary(cases_found=1, successful_cases=1, rfi_html_count=1)
+    p_proc, p_print, mock_proc, _ = _patch_pipeline(summary)
+    uuid = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+    with p_proc, p_print:
+        main(["--case-id", uuid])
+    _, kwargs = mock_proc.call_args
+    assert kwargs["case_ids"] == [uuid]
+
+
+def test_cli_multiple_case_ids_forwarded():
+    """--case-id may be repeated; all values must reach process_supabase_cases."""
+    summary = _clean_summary(cases_found=2, successful_cases=2, rfi_html_count=2)
+    p_proc, p_print, mock_proc, _ = _patch_pipeline(summary)
+    u1 = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+    u2 = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+    with p_proc, p_print:
+        main(["--case-id", u1, "--case-id", u2])
+    _, kwargs = mock_proc.call_args
+    assert kwargs["case_ids"] == [u1, u2]
+
+
+def test_cli_limit_forwarded():
+    """--limit N must be forwarded to process_supabase_cases."""
+    summary = _clean_summary(cases_found=3, successful_cases=3, rfi_html_count=3)
+    p_proc, p_print, mock_proc, _ = _patch_pipeline(summary)
+    with p_proc, p_print:
+        main(["--limit", "3"])
+    _, kwargs = mock_proc.call_args
+    assert kwargs["limit"] == 3
+
+
+def test_cli_limit_zero_is_rejected():
+    """--limit 0 must cause a parser error (exit 2)."""
+    import pytest as _pytest
+    with _pytest.raises(SystemExit) as exc_info:
+        main(["--limit", "0"])
+    assert exc_info.value.code == 2
+
+
+# ---------------------------------------------------------------------------
+# Dry-run makes zero write calls
+# ---------------------------------------------------------------------------
+
+def test_cli_dry_run_makes_no_supabase_writes():
+    """In dry-run mode save_rfi_record must never be called."""
+    # We test at the pipeline level: process_supabase_cases is called with
+    # dry_run=True; we also verify save_rfi_record is not invoked directly.
+    summary = _clean_summary()
+    p_proc, p_print, mock_proc, _ = _patch_pipeline(summary)
+    with p_proc, p_print:
+        with patch("services.supabase_repository.save_rfi_record") as mock_save:
+            main(["--dry-run"])
+    # The pipeline mock intercepts the call, so save_rfi_record is not reached.
+    # What matters is dry_run=True was forwarded.
+    _, kwargs = mock_proc.call_args
+    assert kwargs["dry_run"] is True
+    # save_rfi_record is definitely not called outside the pipeline mock.
+    mock_save.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# Exit codes
+# ---------------------------------------------------------------------------
+
+def test_cli_exit_zero_when_all_clean():
+    """Exit 0 when no cases failed and no cases were skipped."""
+    summary = _clean_summary(failed_cases=0, skipped_cases=0)
+    p_proc, p_print, _, _ = _patch_pipeline(summary)
+    with p_proc, p_print:
+        rc = main([])
+    assert rc == 0
+
+
+def test_cli_exit_nonzero_when_cases_failed():
+    """Exit 1 when any case failed."""
+    summary = _clean_summary(
+        cases_found=5, successful_cases=4, persisted_cases=0,
+        failed_cases=1, skipped_cases=0,
+        failures=["SP-02-001: some error"],
+    )
+    p_proc, p_print, _, _ = _patch_pipeline(summary)
+    with p_proc, p_print:
+        rc = main([])
+    assert rc == 1
+
+
+def test_cli_exit_nonzero_when_cases_skipped():
+    """Exit 1 when any case was skipped for manual review."""
+    summary = _clean_summary(
+        cases_found=5, successful_cases=4, persisted_cases=0,
+        failed_cases=0, skipped_cases=1,
+        skipped=["SP-02-002: AMBIGUOUS"],
+    )
+    p_proc, p_print, _, _ = _patch_pipeline(summary)
+    with p_proc, p_print:
+        rc = main([])
+    assert rc == 1
+
+
+def test_cli_exit_two_on_pipeline_startup_error():
+    """Exit 2 when process_supabase_cases raises (e.g. missing credentials)."""
+    with patch("services.database_pipeline.process_supabase_cases",
+               side_effect=RuntimeError("no env")):
+        rc = main([])
+    assert rc == 2
+
+
+# ---------------------------------------------------------------------------
+# print_database_summary receives correct dry_run flag
+# ---------------------------------------------------------------------------
+
+def test_cli_printer_receives_dry_run_true_by_default():
+    summary = _clean_summary()
+    p_proc, p_print, _, mock_print = _patch_pipeline(summary)
+    with p_proc, p_print:
+        main([])
+    mock_print.assert_called_once_with(summary, dry_run=True)
+
+
+def test_cli_printer_receives_dry_run_false_with_write():
+    summary = _clean_summary(persisted_cases=5)
+    p_proc, p_print, _, mock_print = _patch_pipeline(summary)
+    with p_proc, p_print:
+        main(["--write"])
+    mock_print.assert_called_once_with(summary, dry_run=False)
+
+
+# ---------------------------------------------------------------------------
+# --source folder: existing offline mode preserved
+# ---------------------------------------------------------------------------
+
+def test_cli_folder_source_does_not_call_supabase_pipeline(tmp_path):
+    """--source folder must never touch the Supabase pipeline."""
+    import shutil as _shutil
+    _shutil.copy(FIXTURES / "matched_incomplete.json",
+                 tmp_path / "matched_incomplete.json")
+    with patch("services.database_pipeline.process_supabase_cases") as mock_supabase:
+        rc = main([
+            "--source", "folder",
+            "--input-dir", str(tmp_path),
+            "--json-dir", str(tmp_path / "j"),
+            "--html-dir", str(tmp_path / "h"),
+        ])
+    mock_supabase.assert_not_called()
+    assert rc == 0

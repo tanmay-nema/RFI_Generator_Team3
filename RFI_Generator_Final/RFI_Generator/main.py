@@ -1,7 +1,17 @@
 """RFI Generator entry point.
 
-Default mode reads Team 2 results from Supabase and persists RFI outputs there.
-Optional ``--source folder`` mode remains available for offline development/tests.
+Default mode: dry-run against Supabase (fetch, adapt, validate, render — no writes).
+Use ``--write`` to persist results to ``rfi_records``.
+Use ``--source folder`` for offline development/testing.
+
+Stage 2 changes (2026-11-28):
+- Running ``python main.py`` now defaults to dry-run.
+- ``--write`` is required for Supabase persistence; it is mutually exclusive with
+  ``--dry-run``.
+- ``--dry-run`` is kept for explicit opt-in (identical to the default).
+- Exit code is non-zero when any case failed OR was skipped for manual review,
+  so callers can distinguish clean runs from runs that need attention.
+
 Business rules stay in ``services/rfi_generator.py`` and ``services/html_generator.py``.
 """
 from __future__ import annotations
@@ -211,7 +221,14 @@ def print_summary(summary: ProcessingSummary) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Generate RFI drafts from Team 2 results stored in Supabase."
+        description=(
+            "Generate RFI drafts from Team 2 results stored in Supabase.\n"
+            "\n"
+            "By default this tool runs in DRY-RUN mode: it fetches, validates and\n"
+            "renders RFI results but does NOT write to rfi_records.\n"
+            "Pass --write to persist results to Supabase."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument(
         "--source", choices=("supabase", "folder"), default="supabase",
@@ -227,10 +244,27 @@ def main(argv: list[str] | None = None) -> int:
                         help="Process only this Supabase case UUID; may be repeated.")
     parser.add_argument("--limit", type=int, default=None,
                         help="Maximum number of ready Team 2 cases to process.")
-    parser.add_argument("--dry-run", action="store_true",
-                        help="Fetch, validate and generate in memory without writing to Supabase.")
+
+    # Persistence flags — mutually exclusive.
+    persist_group = parser.add_mutually_exclusive_group()
+    persist_group.add_argument(
+        "--dry-run", action="store_true", default=False,
+        help=(
+            "Explicitly request dry-run mode (fetch, validate and render without "
+            "writing to Supabase). This is also the default when neither flag is given."
+        ),
+    )
+    persist_group.add_argument(
+        "--write", action="store_true", default=False,
+        help=(
+            "Persist RFI results to rfi_records. "
+            "Without this flag the tool runs in dry-run mode and makes no writes."
+        ),
+    )
+
     args = parser.parse_args(argv)
 
+    # --source folder: fully offline, no Supabase interaction.
     if args.source == "folder":
         if not args.input_dir.is_dir():
             print(f"Input directory not found: {args.input_dir}", file=sys.stderr)
@@ -244,13 +278,23 @@ def main(argv: list[str] | None = None) -> int:
     if args.limit is not None and args.limit < 1:
         parser.error("--limit must be greater than zero")
 
+    # Neither flag → default dry-run. --dry-run → dry-run. --write → persist.
+    write_to_db = args.write  # True only when --write is explicitly given
+
     try:
         from services.database_pipeline import process_supabase_cases, print_database_summary
         summary = process_supabase_cases(
-            case_ids=args.case_ids, limit=args.limit, dry_run=args.dry_run
+            case_ids=args.case_ids,
+            limit=args.limit,
+            dry_run=not write_to_db,
         )
-        print_database_summary(summary, dry_run=args.dry_run)
-        return 1 if summary.failed_cases else 0
+        print_database_summary(summary, dry_run=not write_to_db)
+
+        # Non-zero exit when any case failed or was skipped for manual review.
+        # Skipped cases require human attention and must not be silently swallowed.
+        if summary.failed_cases or summary.skipped_cases:
+            return 1
+        return 0
     except (RuntimeError, OSError, ValueError) as exc:
         print(f"Supabase RFI pipeline could not start: {exc}", file=sys.stderr)
         return 2
