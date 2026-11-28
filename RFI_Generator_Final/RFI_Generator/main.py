@@ -1,7 +1,8 @@
-"""Entry point: discover Team 2 JSON files, process every case, write outputs.
+"""RFI Generator entry point.
 
-Business logic lives in ``services/``; this module only handles files.
-Callable from other Python code via :func:`process_input_directory`.
+Default mode reads Team 2 results from Supabase and persists RFI outputs there.
+Optional ``--source folder`` mode remains available for offline development/tests.
+Business rules stay in ``services/rfi_generator.py`` and ``services/html_generator.py``.
 """
 from __future__ import annotations
 
@@ -209,19 +210,50 @@ def print_summary(summary: ProcessingSummary) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Generate RFI drafts from Team 2 output.")
-    parser.add_argument("--input-dir", type=Path, default=DEFAULT_INPUT_DIR)
-    parser.add_argument("--json-dir", type=Path, default=DEFAULT_JSON_DIR)
-    parser.add_argument("--html-dir", type=Path, default=DEFAULT_HTML_DIR)
+    parser = argparse.ArgumentParser(
+        description="Generate RFI drafts from Team 2 results stored in Supabase."
+    )
+    parser.add_argument(
+        "--source", choices=("supabase", "folder"), default="supabase",
+        help="Input source. Supabase is the default; folder mode is for offline testing.",
+    )
+    parser.add_argument("--input-dir", type=Path, default=DEFAULT_INPUT_DIR,
+                        help="Used only with --source folder.")
+    parser.add_argument("--json-dir", type=Path, default=DEFAULT_JSON_DIR,
+                        help="Used only with --source folder.")
+    parser.add_argument("--html-dir", type=Path, default=DEFAULT_HTML_DIR,
+                        help="Used only with --source folder.")
+    parser.add_argument("--case-id", action="append", dest="case_ids",
+                        help="Process only this Supabase case UUID; may be repeated.")
+    parser.add_argument("--limit", type=int, default=None,
+                        help="Maximum number of ready Team 2 cases to process.")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="Fetch, validate and generate in memory without writing to Supabase.")
     args = parser.parse_args(argv)
-    if not args.input_dir.is_dir():
-        print(f"Input directory not found: {args.input_dir}", file=sys.stderr)
+
+    if args.source == "folder":
+        if not args.input_dir.is_dir():
+            print(f"Input directory not found: {args.input_dir}", file=sys.stderr)
+            return 2
+        summary = process_input_directory(args.input_dir, args.json_dir, args.html_dir)
+        print_summary(summary)
+        if summary.files_found == 0:
+            print(f"No .json files found in {args.input_dir}")
+        return 1 if summary.has_problems else 0
+
+    if args.limit is not None and args.limit < 1:
+        parser.error("--limit must be greater than zero")
+
+    try:
+        from services.database_pipeline import process_supabase_cases, print_database_summary
+        summary = process_supabase_cases(
+            case_ids=args.case_ids, limit=args.limit, dry_run=args.dry_run
+        )
+        print_database_summary(summary, dry_run=args.dry_run)
+        return 1 if summary.failed_cases else 0
+    except (RuntimeError, OSError, ValueError) as exc:
+        print(f"Supabase RFI pipeline could not start: {exc}", file=sys.stderr)
         return 2
-    summary = process_input_directory(args.input_dir, args.json_dir, args.html_dir)
-    print_summary(summary)
-    if summary.files_found == 0:
-        print(f"No .json files found in {args.input_dir}")
-    return 1 if summary.has_problems else 0
 
 
 if __name__ == "__main__":
